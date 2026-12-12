@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>动手造一个神经网络 · 初一科技课</title>
+<style>
+:root{
+  --bg:#080e1c; --panel:#0e182c; --panel2:#142239; --line:#263a60;
+  --text:#e9f1ff; --muted:#94a8cc; --cyan:#37e2d5; --orange:#ff9f43;
+  --blue:#5b9dff; --green:#7ee787; --red:#ff6b7a; --gold:#ffd166;
+  --soft:rgba(120,160,220,.22);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#04070f;overflow:hidden}
+body{font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+  color:var(--text);-webkit-font-smoothing:antialiased}
+#viewport{position:fixed;inset:0;background:#04070f}
+#stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;
+  transform:translate(-50%,-50%) scale(var(--scale,1));
+  background:var(--bg);overflow:hidden;box-shadow:0 0 90px rgba(0,0,0,.9)}
+#stage::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(110% 80% at 75% 0%,rgba(30,60,120,.20),transparent 60%),
+             radial-gradient(80% 70% at 0% 100%,rgba(20,50,100,.16),transparent 65%)}
+/* ---------- 页面 ---------- */
+.slide{position:absolute;inset:0;z-index:1;opacity:0;visibility:hidden;pointer-events:none}
+.slide.active{opacity:1;visibility:visible;pointer-events:auto;z-index:3;animation:fadeIn .22s ease both}
+.slide.noanim.active{animation:none}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+/* ---------- 分步出现（演讲者控制） ---------- */
+.step{opacity:0;visibility:hidden;transform:translateY(14px);pointer-events:none;
+  transition:opacity .4s ease,transform .4s ease,visibility 0s linear .4s}
+.step.on{opacity:1;visibility:visible;transform:none;pointer-events:auto;
+  transition:opacity .4s ease,transform .4s ease,visibility 0s}
+@media (prefers-reduced-motion:reduce){.step,.step.on{transition:none}}
+.no-transition .step{transition:none!important}
+/* ---------- 页眉 ---------- */
+.head{position:absolute;left:64px;top:44px;right:64px;z-index:2}
+.head h2{font-size:38px;font-weight:700;letter-spacing:.04em;line-height:1.25}
+/* ---------- 正文：左一句，右一图 ---------- */
+.body{position:absolute;left:64px;right:64px;top:160px;bottom:44px;z-index:2;
+  display:grid;grid-template-columns:372px 1fr;gap:24px}
+.left{display:flex;flex-direction:column;min-width:0;padding-bottom:58px}
+.brief{font-size:23px;line-height:1.7;letter-spacing:.01em}
+.brief em{font-style:normal;color:var(--cyan);font-weight:700}
+.brief b{color:#fff;font-weight:700}
+.controls{margin-top:22px;display:flex;flex-direction:column;gap:12px}
+.fb{margin-top:auto;padding-top:16px;border-top:1px solid var(--line);
+  font-size:17px;line-height:1.6;color:var(--muted)}
+.fb.good{color:var(--green)} .fb.bad{color:var(--red)}
+.fb:empty{display:none}
+/* ---------- 控件 ---------- */
+.row{display:flex;flex-wrap:wrap;gap:10px}
+button{font-family:inherit;font-size:17px;cursor:pointer;border-radius:10px;padding:11px 18px;
+  background:var(--panel2);color:var(--text);border:1px solid var(--line);transition:.15s}
+button:hover{border-color:var(--blue);background:#1b2d4d}
+button.primary{background:var(--blue);color:#06122b;border-color:var(--blue);font-weight:700}
+button.primary:hover{background:#7db2ff}
+button.sel{border-color:var(--cyan);background:rgba(55,226,213,.12);color:var(--cyan)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.part{background:linear-gradient(155deg,rgba(120,160,220,.09),rgba(120,160,220,.02));
+  border:1px solid var(--soft);border-radius:12px;padding:12px 14px}
+.part b{display:block;font-size:17px;color:var(--cyan);font-weight:700}
+.part span{display:block;font-size:14px;color:var(--muted);margin-top:4px;line-height:1.5}
+.part.q b{color:var(--gold)}
+.opt{display:flex;align-items:center;gap:10px;font-size:17px;color:var(--text);
+  background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+  padding:11px 14px;cursor:pointer;transition:.15s}
+.opt:hover{border-color:var(--blue)}
+.opt input{width:16px;height:16px;accent-color:var(--cyan);cursor:pointer}
+.sline{display:flex;align-items:center;justify-content:space-between;
+  font-size:17px;color:var(--muted)}
+.sline b{color:var(--cyan);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:22px;accent-color:var(--cyan);cursor:pointer}
+/* ---------- 演示台 ---------- */
+.screen{position:relative;align-self:start;width:100%;border:1px solid var(--line);border-radius:16px;
+  overflow:hidden;background:#0d1628;box-shadow:0 18px 44px rgba(0,0,0,.45)}
+#cv{display:block;width:100%;height:auto;position:relative;z-index:1}
+/* ---------- 封面（无动画） ---------- */
+.cover-inner{position:absolute;left:96px;top:50%;transform:translateY(-50%);z-index:2;width:560px}
+.cover-inner h1{font-size:82px;font-weight:700;letter-spacing:.05em;line-height:1.18}
+.cover-inner .sub{font-size:23px;letter-spacing:.08em;color:var(--cyan);margin-top:22px}
+.cover-inner .tag{font-size:17px;letter-spacing:.18em;color:var(--muted);margin-top:12px}
+.cover-photo{position:absolute;right:64px;top:50%;transform:translateY(-50%);
+  width:560px;height:420px;border-radius:20px;overflow:hidden;z-index:1;
+  border:1px solid rgba(120,160,220,.22);box-shadow:0 30px 70px rgba(0,0,0,.55)}
+.cover-photo canvas{display:block;width:100%;height:100%}
+.cover-photo::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(4,7,15,0) 62%,rgba(4,7,15,.35))}
+/* ---------- 结束页 ---------- */
+.end-inner{position:absolute;left:0;right:0;top:210px;text-align:center;z-index:2}
+.end-inner .big{font-size:74px;font-weight:700;letter-spacing:.16em;text-indent:.16em}
+.end-inner .cn{font-size:27px;letter-spacing:.12em;color:var(--cyan);margin-top:22px}
+.end-inner .meta{font-size:18px;letter-spacing:.06em;color:var(--muted);margin-top:36px}
+/* ---------- HUD ---------- */
+.pager{position:absolute;right:24px;bottom:12px;z-index:10;font-size:14px;
+  letter-spacing:.12em;color:var(--muted);font-variant-numeric:tabular-nums}
+.pager b{color:var(--text);font-weight:600}
+.progress{position:absolute;left:0;bottom:0;height:2px;width:100%;background:rgba(255,255,255,.06);z-index:10}
+.progress i{display:block;height:100%;width:0;
+  background:linear-gradient(90deg,rgba(55,226,213,.4),var(--cyan));transition:width .35s ease}
+.ctrls{position:absolute;right:24px;top:20px;z-index:12;display:flex;gap:8px}
+.ctrl{width:34px;height:34px;padding:0;border-radius:9px;border:1px solid var(--soft);
+  background:rgba(9,14,28,.55);color:var(--muted);display:grid;place-items:center;font-size:18px}
+.ctrl:hover{color:var(--text);border-color:var(--cyan);background:var(--panel2)}
+.ctrl svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7}
+.pnav{position:absolute;left:26px;bottom:14px;z-index:12;display:flex;gap:10px}
+.pnav button{width:44px;height:44px;padding:0;border-radius:12px;border:1px solid var(--soft);
+  background:rgba(9,14,28,.62);color:var(--text);display:grid;place-items:center;
+  cursor:pointer;transition:background .18s,border-color .18s,color .18s}
+.pnav button:hover{border-color:var(--cyan);background:var(--panel2);color:var(--cyan)}
+.pnav button:active{transform:scale(.95)}
+.pnav button:disabled{opacity:.26;cursor:default;border-color:var(--soft);
+  background:rgba(9,14,28,.4);color:var(--muted)}
+.pnav svg{width:22px;height:22px;stroke:currentColor;fill:none;
+  stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+/* ---------- 目录 / 黑屏 ---------- */
+.overlay{position:absolute;inset:0;z-index:20;background:rgba(6,10,22,.95);
+  opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s;padding:44px 64px}
+.overlay.show{opacity:1;visibility:visible}
+.ov-head{display:flex;justify-content:space-between;align-items:flex-end}
+.ov-head h2{font-size:30px;font-weight:700;letter-spacing:.1em}
+.ov-head h2 small{font-size:13px;letter-spacing:.2em;color:var(--muted);margin-left:12px;font-weight:400}
+.ov-head span{font-size:16px;letter-spacing:.16em;color:var(--muted)}
+.toc{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin-top:24px}
+.toc-item{border:1px solid var(--soft);border-radius:12px;padding:13px 16px;cursor:pointer;
+  display:flex;gap:14px;align-items:baseline;background:rgba(255,255,255,.02);transition:.18s}
+.toc-item:hover{border-color:var(--cyan);background:rgba(55,226,213,.07)}
+.toc-item.cur{border-color:var(--cyan);background:rgba(55,226,213,.11)}
+.toc-item .n{font-size:15px;color:var(--cyan);font-variant-numeric:tabular-nums}
+.toc-item .t{font-size:17px;font-weight:600}
+.ov-foot{margin-top:22px;font-size:15px;letter-spacing:.1em;color:var(--muted)}
+.ov-foot b{color:var(--text);font-weight:600}
+.blackout{position:absolute;inset:0;background:#000;z-index:25;opacity:0;visibility:hidden;
+  transition:.25s;display:grid;place-items:center;cursor:pointer}
+.blackout.show{opacity:1;visibility:visible}
+.blackout span{font-size:16px;letter-spacing:.3em;color:rgba(255,255,255,.3)}
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+    <!-- 封面 -->
+    <section class="slide cover noanim active">
+      <div class="cover-inner">
+        <h1>动手造<br>一个神经网络</h1>
+        <div class="sub">让机器学会认数字</div>
+        <div class="tag">初一科技课 · 互动课件</div>
+      </div>
+      <figure class="cover-photo">
+        <canvas id="covercv"></canvas>
+      </figure>
+    </section>
+    <!-- 授课页 -->
+    <section class="slide lesson" id="lesson">
+      <div class="head step">
+        <h2 id="title"></h2>
+      </div>
+      <div class="body">
+        <div class="left">
+          <p class="brief step" id="brief"></p>
+          <div class="controls step" id="controls"></div>
+          <div class="fb" id="fb"></div>
+        </div>
+        <div class="screen step"><canvas id="cv"></canvas></div>
+      </div>
+    </section>
+    <!-- 结束页 -->
+    <section class="slide end noanim">
+      <div class="end-inner">
+        <div class="big step">会学习的机器</div>
+        <div class="cn step">猜一次 · 比一比 · 改一点 · 重复几万次</div>
+      </div>
+    </section>
+    <div class="pager" id="pager"></div>
+    <div class="progress"><i id="bar"></i></div>
+    <div class="ctrls">
+      <button class="ctrl" id="btnMenu" title="目录 (O)">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg></button>
+      <button class="ctrl" id="btnFull" title="全屏 (F)">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button>
+    </div>
+    <div class="pnav">
+      <button id="btnPrev" title="上一页 (←)" aria-label="上一页">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg></button>
+      <button id="btnNext" title="下一页 (→)" aria-label="下一页">
+        <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg></button>
+    </div>
+    <!-- 目录 -->
+    <div class="overlay" id="overlay">
+      <div class="ov-head">
+        <h2>目录 <small>CONTENTS</small></h2>
+        <span>动手造一个神经网络</span>
+      </div>
+      <div class="toc" id="toc"></div>
+      <div class="ov-foot">← → 翻页 / 逐步显示　·　<b>O</b> 目录　·　<b>F</b> 全屏　·　<b>B</b> 黑屏　·　<b>Esc</b> 退出　·　<b>#3</b> 直接定位</div>
+    </div>
+    <!-- 黑屏 -->
+    <div class="blackout" id="blackout"><span>B / ESC 返回</span></div>
+  </div>
+</div>
+<script>
+/* ========================= 演示台绘制（逻辑画布 760 × 480） ========================= */
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const W=760,H=480, dpr=Math.min(2,window.devicePixelRatio||1);
+cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+const C={bg:'#0d1628',text:'#e9f1ff',muted:'#94a8cc',cyan:'#37e2d5',orange:'#ff9f43',
+  blue:'#5b9dff',green:'#7ee787',red:'#ff6b7a',gold:'#ffd166',line:'#263a60'};
+const F='"PingFang SC","Microsoft YaHei",sans-serif';
+
+function bg(){ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(91,157,255,.06)';ctx.lineWidth=1;
+  for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}}
+function T(s,x,y,sz,col,align,weight){ctx.font=(weight||'400')+' '+sz+'px '+F;
+  ctx.fillStyle=col||C.text;ctx.textAlign=align||'left';ctx.textBaseline='alphabetic';ctx.fillText(s,x,y);}
+function rr(x,y,w,h,r,fill,stroke,lw){ctx.beginPath();
+  if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h);
+  if(fill){ctx.fillStyle=fill;ctx.fill();} if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||1;ctx.stroke();}}
+function arrow(x1,y1,x2,y2,col,lw,hd){const h=hd||9;ctx.strokeStyle=col;ctx.lineWidth=lw||2;
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  const a=Math.atan2(y2-y1,x2-x1);ctx.beginPath();ctx.moveTo(x2,y2);
+  ctx.lineTo(x2-h*Math.cos(a-.52),y2-h*Math.sin(a-.52));
+  ctx.lineTo(x2-h*Math.cos(a+.52),y2-h*Math.sin(a+.52));ctx.closePath();ctx.fillStyle=col;ctx.fill();}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function plate(x,y,w,h){rr(x,y,w,h,10,'rgba(6,12,24,.62)','rgba(120,160,220,.22)',1);}
+function dot(x,y,col,r){ctx.beginPath();ctx.arc(x,y,r||6,0,7);ctx.fillStyle=col;ctx.fill();}
+function neuron(x,y,r,label,col,fill){
+  ctx.beginPath();ctx.arc(x,y,r,0,7);
+  ctx.fillStyle=fill||'#0d1628';ctx.fill();
+  ctx.strokeStyle=col||C.blue;ctx.lineWidth=2.5;ctx.stroke();
+  if(label)T(label,x,y+4,13,col||C.muted,'center','600');}
+function argmax(a){return a.indexOf(Math.max.apply(null,a));}
+
+/* 画「点亮区域」：网格采样，w1*x + w2*y >= b 的一侧用色块涂出（贴合像素主题） */
+function shade(cond,map,step,col){
+  ctx.fillStyle=col;
+  const x0=map.x0||0,y0=map.y0||0,x1=map.x1!=null?map.x1:W,y1=map.y1!=null?map.y1:H;
+  for(let px=x0;px<x1;px+=step){
+    for(let py=y0;py<y1;py+=step){
+      const x=(px-map.ox)/map.sx, y=(map.oy-py)/map.sy;
+      if(cond(x,y))ctx.fillRect(px,py,step+.7,step+.7);
+    }
+  }
+}
+/* 画决策线 w1*x + w2*y = b（world → pixel，clip 到 map 的矩形内） */
+function drawLine(w1,w2,b,map,col,lw,dash){
+  const A=w1/map.sx, B=-w2/map.sy, C=-(w1*map.ox/map.sx + w2*map.oy/map.sy + b);
+  const x0=map.x0||0,y0=map.y0||0,x1=map.x1!=null?map.x1:W,y1=map.y1!=null?map.y1:H;
+  const edges=[[x0,y0,x1,y0],[x1,y0,x1,y1],[x1,y1,x0,y1],[x0,y1,x0,y0]];
+  const pts=[];
+  edges.forEach(e=>{
+    const f1=A*e[0]+B*e[1]+C, f2=A*e[2]+B*e[3]+C;
+    if(f1===0&&f2===0){pts.push([e[0],e[1]],[e[2],e[3]]);return;}
+    if((f1>0&&f2>0)||(f1<0&&f2<0))return;
+    const t=f1/(f1-f2);
+    pts.push([e[0]+(e[2]-e[0])*t, e[1]+(e[3]-e[1])*t]);
+  });
+  if(pts.length<2)return;
+  ctx.save();
+  ctx.strokeStyle=col;ctx.lineWidth=lw||2;
+  if(dash)ctx.setLineDash(dash);
+  ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);
+  for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);
+  ctx.stroke();ctx.restore();
+}
+/* 生成线性可分的点：红线在 y > kx+c 上方（label=+1），蓝线在下方（label=-1） */
+function makeLinear(n,k,c,margin){
+  const pts=[];let guard=0;
+  while(pts.length<n&&guard<600){
+    guard++;
+    const x=Math.random()*2.2-1.1, y=Math.random()*2.2-1.1;
+    if(Math.abs(y-(k*x+c))<margin)continue;
+    pts.push({x:x,y:y,y:(y>k*x+c)?1:-1});
+  }
+  return pts;
+}
+/* ========================= 5×7 数字字体（35 像素） ========================= */
+const DIGITS=[
+ ['01110','10001','10001','10001','10001','10001','01110'],
+ ['00100','01100','00100','00100','00100','00100','01110'],
+ ['01110','10001','00001','00010','00100','01000','11111'],
+ ['11111','00010','00100','00010','00001','10001','01110'],
+ ['00010','00110','01010','10010','11111','00010','00010'],
+ ['11111','10000','11110','00001','00001','10001','01110'],
+ ['00110','01000','10000','11110','10001','10001','01110'],
+ ['11111','00001','00010','00100','01000','01000','01000'],
+ ['01110','10001','10001','01110','10001','10001','01110'],
+ ['01110','10001','10001','01111','00001','00010','01100']
+];
+function digitArr(k){
+  const a=[];for(let r=0;r<7;r++)for(let c=0;c<5;c++)a.push(DIGITS[k][r].charCodeAt(c)===49?1:0);
+  return a;
+}
+function digitScores(x){
+  const scores=[];
+  for(let k=0;k<10;k++){
+    let s=0;
+    for(let i=0;i<35;i++){
+      const t=DIGITS[k][Math.floor(i/5)].charCodeAt(i%5)===49?1:0;
+      s+=(2*t-1)*(2*(x[i]?1:0)-1);
+    }
+    scores.push(s);
+  }
+  return scores;
+}
+function softmax(scores,T){
+  const mx=Math.max.apply(null,scores);let sum=0;
+  const e=scores.map(s=>{const v=Math.exp((s-mx)/T);sum+=v;return v;});
+  return e.map(v=>v/sum);
+}
+/* ========================= 封面网络图 ========================= */
+const ccv=document.getElementById('covercv'), cctx=ccv.getContext('2d');
+const CW=560,CH=420;
+ccv.width=CW*dpr; ccv.height=CH*dpr; cctx.setTransform(dpr,0,0,dpr,0,0);
+function drawCover(t){
+  cctx.fillStyle='#080e1c';cctx.fillRect(0,0,CW,CH);
+  const g=cctx.createRadialGradient(CW*.5,CH*.4,20,CW*.5,CH*.4,CW*.72);
+  g.addColorStop(0,'rgba(55,226,213,.10)');g.addColorStop(1,'rgba(8,14,28,0)');
+  cctx.fillStyle=g;cctx.fillRect(0,0,CW,CH);
+  const layers=[
+    {x:80, ys:[60,160,260,360], r:15, c:C.blue},
+    {x:280, ys:[30,120,210,300,390], r:17, c:C.cyan},
+    {x:480, ys:[90,210,330], r:20, c:C.gold}
+  ];
+  cctx.lineWidth=1;
+  layers[0].ys.forEach(y0=>{
+    layers[1].ys.forEach(y1=>{
+      cctx.strokeStyle='rgba(91,157,255,.12)';
+      cctx.beginPath();cctx.moveTo(layers[0].x,y0);cctx.lineTo(layers[1].x,y1);cctx.stroke();
+    });
+  });
+  layers[1].ys.forEach(y1=>{
+    layers[2].ys.forEach(y2=>{
+      cctx.strokeStyle='rgba(55,226,213,.14)';
+      cctx.beginPath();cctx.moveTo(layers[1].x,y1);cctx.lineTo(layers[2].x,y2);cctx.stroke();
+    });
+  });
+  layers.forEach(L=>L.ys.forEach(y=>{
+    const p=1+0.06*Math.sin(t*2+y*.1);
+    cctx.beginPath();cctx.arc(L.x,y,L.r*p,0,7);
+    cctx.fillStyle='#0d1628';cctx.fill();
+    cctx.strokeStyle=L.c;cctx.lineWidth=2;cctx.stroke();
+  }));
+}
+/* ========================= 状态 ========================= */
+const $=id=>document.getElementById(id);
+let cur=0,S={},stepIdx=0,pageReveals=[];
+function fb(s,cls){const e=$('fb');e.textContent=s||'';e.className='fb'+(cls?' '+cls:'');}
+const MAP_FULL={ox:W/2,oy:H/2,sx:180,sy:180};
+const MAP_SQ={ox:250,oy:350,sx:260,sy:260,x0:250,y0:90,x1:510,y1:350};
+
+/* ========================= 12 站：每站一句 + 一组控件 + 一幅演示 ========================= */
+const steps=[
+/* 0 开工 */
+{
+ t:'让机器认出手写数字，需要什么？',
+ brief:'先看右边：一个手写的「7」。<em>跟同桌说一说</em>：你是怎么认出它是 7 的？机器又需要哪些"零件"？',
+ ctrls:()=>`<div class="grid2">
+  <div class="part"><b>什么接收像素？</b></div>
+  <div class="part"><b>什么做判断？</b></div>
+  <div class="part"><b>什么连成一体？</b></div>
+  <div class="part q"><b>谁来"学习"？</b></div></div>`,
+ reset:()=>{},
+ draw:()=>{
+   bg();
+   const d=DIGITS[7], gx=90, gy=70, cs=44;
+   T('你看到：7',gx+2,52,18,C.text,'center','700');
+   for(let r=0;r<7;r++)for(let c=0;c<5;c++){
+     const on=d[r].charCodeAt(c)===49;
+     rr(gx+c*cs,gy+r*cs,cs,cs,6,on?'rgba(55,226,213,.9)':'#0d1628',C.line,1);
+   }
+   T('机器看到：35 个数字',W/2+120,gy+7*cs-8,20,C.gold,'center','700');
+   for(let r=0;r<7;r++)for(let c=0;c<5;c++){
+     const on=d[r].charCodeAt(c)===49;
+     T(on?'1':'0', W/2+20+c*36, gy+r*36+26, 15, on?C.cyan:C.muted, 'center');
+   }
+   T('每个小格是一个像素：亮 = 1，暗 = 0。这一排 0 和 1，就是神经网络的输入。',W/2,H-34,18,C.muted,'center');
+ }
+},
+/* 1 一个神经元 */
+{
+ t:'一个神经元，只会算一道题',
+ brief:'神经元把输入<em>加权求和</em>，超过「门槛」就点亮。拨动权重和门槛，看它什么时候亮。',
+ ctrls:()=>`<div class="row">
+  <button class="sel" data-act="toggle" data-i="0">x1 = 1</button>
+  <button class="sel" data-act="toggle" data-i="1">x2 = 1</button></div>
+  <div class="sline"><span>权重 w1</span><b id="v_w1">1.0</b></div><input id="w1" type="range" min="-2" max="2" step="0.1" value="1">
+  <div class="sline"><span>权重 w2</span><b id="v_w2">1.0</b></div><input id="w2" type="range" min="-2" max="2" step="0.1" value="1">
+  <div class="sline"><span>门槛 b</span><b id="v_thr">1.0</b></div><input id="thr" type="range" min="-3" max="3" step="0.1" value="1">`,
+ reset:()=>{S.x=[1,1];S.w1=1;S.w2=1;S.thr=1;},
+ draw:()=>{
+   bg();
+   T('w1·x1 + w2·x2 ≥ b 就点亮',W/2,40,18,C.muted,'center');
+   const sum=S.w1*S.x[0]+S.w2*S.x[1];
+   const out=sum>=S.thr;
+   [0,1].forEach(i=>{
+     const y=150+i*190;
+     neuron(150,y,30,'x'+(i+1)+' = '+S.x[i],C.blue, S.x[i]?'rgba(91,157,255,.18)':'#0d1628');
+   });
+   neuron(400,245,44,'Σ',C.cyan,'rgba(55,226,213,.10)');
+   T(sum.toFixed(1),400,300,20,C.text,'center','700');
+   neuron(620,245,44,'输出',out?C.green:C.muted, out?'rgba(126,231,135,.22)':'#0d1628');
+   T(out?'点亮':'熄灭',620,300,15,out?C.green:C.muted,'center');
+   arrow(180,150,356,225,C.blue,2);
+   arrow(180,340,356,265,C.blue,2);
+   arrow(444,245,576,245,out?C.green:C.muted,2);
+   T('w1='+S.w1.toFixed(1),258,155,13,C.blue,'center');
+   T('w2='+S.w2.toFixed(1),258,330,13,C.blue,'center');
+   T('过门槛',505,225,13,out?C.green:C.muted,'center');
+   const lx=150,rx=650,ly=410;
+   rr(lx,ly-2,rx-lx,4,2,'rgba(255,255,255,.08)');
+   const tx=lx+clamp((S.thr+3)/6,0,1)*(rx-lx);
+   const sx=lx+clamp((sum+3)/6,0,1)*(rx-lx);
+   T('b='+S.thr.toFixed(1),tx,ly-12,13,C.gold,'center');
+   T('Σ='+sum.toFixed(1),sx,ly+24,13,C.cyan,'center');
+   ctx.beginPath();ctx.moveTo(tx,ly-8);ctx.lineTo(tx,ly+8);ctx.strokeStyle=C.gold;ctx.lineWidth=3;ctx.stroke();
+   ctx.beginPath();ctx.moveTo(sx,ly-8);ctx.lineTo(sx,ly+8);ctx.strokeStyle=C.cyan;ctx.lineWidth=3;ctx.stroke();
+   T('门槛 b 的位置　vs　加权和 Σ 的位置',W/2,440,13,C.muted,'center');
+   if(out)fb('加权和 '+sum.toFixed(1)+' ≥ 门槛 '+S.thr.toFixed(1)+'，神经元点亮。','good');
+ }
+},
+/* 2 分界线 */
+{
+ t:'一个神经元，就是一条线',
+ brief:'现在输入不是开关，而是平面上任意一点 (x, y)。这个神经元把平面分成两边：<em>一边亮、一边灭</em>。拖动权重，看这条线怎么动。',
+ ctrls:()=>`<div class="sline"><span>权重 w1</span><b id="v_w1">1.0</b></div><input id="w1" type="range" min="-2" max="2" step="0.05" value="1">
+  <div class="sline"><span>权重 w2</span><b id="v_w2">1.0</b></div><input id="w2" type="range" min="-2" max="2" step="0.05" value="1">
+  <div class="sline"><span>门槛 b</span><b id="v_thr">0.0</b></div><input id="thr" type="range" min="-2" max="2" step="0.05" value="0">
+  <div class="row"><button data-act="regen">换一批点</button></div>`,
+ reset:()=>{S.w1=1;S.w2=1;S.thr=0;S.pts=makeLinear(24,.35,.15,.18);},
+ draw:()=>{
+   bg();
+   T('一个神经元把平面分成「亮 / 灭」两边',W/2,40,18,C.text,'center','700');
+   shade((x,y)=>S.w1*x+S.w2*y>=S.thr, MAP_FULL, 8, 'rgba(55,226,213,.10)');
+   drawLine(S.w1,S.w2,S.thr,MAP_FULL,C.cyan,3);
+   ctx.strokeStyle='rgba(120,160,220,.25)';ctx.lineWidth=1;
+   ctx.beginPath();ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);ctx.stroke();
+   let ok=0;
+   S.pts.forEach(p=>{
+     const px=MAP_FULL.ox+p.x*MAP_FULL.sx, py=MAP_FULL.oy-p.y*MAP_FULL.sy;
+     const pred=(S.w1*p.x+S.w2*p.y>=S.thr)?1:-1;
+     const good=pred===p.y; if(good)ok++;
+     dot(px,py,p.y>0?C.red:C.blue,8);
+     ctx.beginPath();ctx.arc(px,py,11,0,7);
+     ctx.strokeStyle=good?C.green:C.muted;ctx.lineWidth=2;ctx.stroke();
+   });
+   plate(18,74,150,84);
+   dot(38,96,C.red);T('一类点',54,101,13,C.muted);
+   dot(38,122,C.blue);T('另一类点',54,127,13,C.muted);
+   T('绿圈 = 分对',54,153,13,C.green);
+   T('分对 '+ok+' / '+S.pts.length,W/2,H-26,18,ok===S.pts.length?C.green:C.muted,'center','700');
+   if(ok===S.pts.length)fb('全分开了！一个神经元，就是平面上的一条线。','good');
+ }
+},
+/* 3 与/或 */
+{
+ t:'一条线，能分开「与」和「或」吗？',
+ brief:'输入是两个开关 (0/1)，输出是一个灯泡。<em>试试用一条线</em>分开「与 (AND)」和「或 (OR)」。',
+ ctrls:()=>`<div class="row">
+  <button class="sel" data-act="prob" data-p="and">与 AND</button>
+  <button data-act="prob" data-p="or">或 OR</button></div>
+  <div class="sline"><span>权重 w1</span><b id="v_w1">1.0</b></div><input id="w1" type="range" min="-2" max="2" step="0.05" value="1">
+  <div class="sline"><span>权重 w2</span><b id="v_w2">1.0</b></div><input id="w2" type="range" min="-2" max="2" step="0.05" value="1">
+  <div class="sline"><span>门槛 b</span><b id="v_thr">1.0</b></div><input id="thr" type="range" min="-2" max="2" step="0.05" value="1">`,
+ reset:()=>{S.prob='and';S.w1=1;S.w2=1;S.thr=1;},
+ draw:()=>{
+   bg();
+   const truth=(x,y)=> S.prob==='and' ? (x===1&&y===1?1:0) : (x===1||y===1?1:0);
+   T(S.prob==='and'?'与 AND：两个开关都开才亮':'或 OR：任一开就亮',W/2,40,18,C.text,'center','700');
+   shade((x,y)=>S.w1*x+S.w2*y>=S.thr, MAP_SQ, 6, 'rgba(55,226,213,.12)');
+   drawLine(S.w1,S.w2,S.thr,MAP_SQ,C.cyan,3);
+   ctx.strokeStyle='rgba(120,160,220,.3)';ctx.strokeRect(250,90,260,260);
+   let ok=0;
+   [[0,0],[1,0],[0,1],[1,1]].forEach((p)=>{
+     const x=p[0],y=p[1];
+     const px=MAP_SQ.ox+x*MAP_SQ.sx, py=MAP_SQ.oy-y*MAP_SQ.sy;
+     const out=(S.w1*x+S.w2*y>=S.thr)?1:0, t=truth(x,y);
+     if(out===t)ok++;
+     ctx.beginPath();ctx.arc(px,py,16,0,7);
+     ctx.fillStyle=t?C.cyan:'#0d1628';ctx.fill();
+     ctx.strokeStyle=out===t?C.green:C.red;ctx.lineWidth=2.5;ctx.stroke();
+     T('('+x+','+y+')',px,py-24,12,C.muted,'center');
+   });
+   T('亮=1，暗=0',W/2,368,14,C.muted,'center');
+   T('分对 '+ok+' / 4',W/2,392,17,ok===4?C.green:C.muted,'center','700');
+   if(ok===4)fb(S.prob==='and'?'一条线就把「与」分开了！':'一条线就把「或」分开了！','good');
+ }
+},
+/* 4 异或 */
+{
+ t:'「异或」：一条线怎么都不够',
+ brief:'异或 (XOR)：两个开关<em>不一样</em>时才亮。再试试用一条线分开它。',
+ ctrls:()=>`<div class="sline"><span>权重 w1</span><b id="v_w1">1.0</b></div><input id="w1" type="range" min="-2" max="2" step="0.05" value="1">
+  <div class="sline"><span>权重 w2</span><b id="v_w2">1.0</b></div><input id="w2" type="range" min="-2" max="2" step="0.05" value="1">
+  <div class="sline"><span>门槛 b</span><b id="v_thr">0.5</b></div><input id="thr" type="range" min="-2" max="2" step="0.05" value="0.5">`,
+ reset:()=>{S.w1=1;S.w2=1;S.thr=.5;},
+ draw:()=>{
+   bg();
+   const truth=(x,y)=> (x===0&&y===1)||(x===1&&y===0)?1:0;
+   T('异或 XOR：不一样时才亮',W/2,40,18,C.text,'center','700');
+   shade((x,y)=>S.w1*x+S.w2*y>=S.thr, MAP_SQ, 6, 'rgba(255,107,122,.12)');
+   drawLine(S.w1,S.w2,S.thr,MAP_SQ,C.red,3);
+   ctx.strokeStyle='rgba(120,160,220,.3)';ctx.strokeRect(250,90,260,260);
+   let ok=0;
+   [[0,0],[1,0],[0,1],[1,1]].forEach((p)=>{
+     const x=p[0],y=p[1];
+     const px=MAP_SQ.ox+x*MAP_SQ.sx, py=MAP_SQ.oy-y*MAP_SQ.sy;
+     const out=(S.w1*x+S.w2*y>=S.thr)?1:0, t=truth(x,y);
+     if(out===t)ok++;
+     ctx.beginPath();ctx.arc(px,py,16,0,7);
+     ctx.fillStyle=t?C.cyan:'#0d1628';ctx.fill();
+     ctx.strokeStyle=out===t?C.green:C.red;ctx.lineWidth=2.5;ctx.stroke();
+     T('('+x+','+y+')',px,py-24,12,C.muted,'center');
+   });
+   T('一条线最多分对 3 个，永远差 1 个',W/2,368,16,C.red,'center','700');
+   T('分对 '+ok+' / 4',W/2,392,17,ok===4?C.green:C.muted,'center','700');
+   if(ok===3)fb('已经很接近了，但怎么摆都差一个——一条线做不到。','bad');
+ }
+},
+/* 5 叠一层 */
+{
+ t:'叠一层：两条线拼出折线边界',
+ brief:'一个神经元不够，<em>两个神经元合起来</em>就够。拖动两条线，把对角的两点单独圈出来。',
+ ctrls:()=>`<div class="sline"><span>h1 斜率 w1</span><b id="v_hw1">1.0</b></div><input id="hw1" type="range" min="-2" max="2" step="0.05" value="1">
+  <div class="sline"><span>h1 位置 b1</span><b id="v_hb1">0.0</b></div><input id="hb1" type="range" min="-1.5" max="1.5" step="0.05" value="0">
+  <div class="sline"><span>h2 斜率 w2</span><b id="v_hw2">1.0</b></div><input id="hw2" type="range" min="-2" max="2" step="0.05" value="1">
+  <div class="sline"><span>h2 位置 b2</span><b id="v_hb2">0.0</b></div><input id="hb2" type="range" min="-1.5" max="1.5" step="0.05" value="0">`,
+ reset:()=>{S.hw1=1;S.hb1=0;S.hw2=1;S.hb2=0;},
+ draw:()=>{
+   bg();
+   const h1=(x,y)=> y < S.hw1*x + S.hb1;   /* 青线下方 */
+   const h2=(x,y)=> y > S.hw2*x + S.hb2;   /* 金线上方 */
+   const truth=(x,y)=> (x===0&&y===1)||(x===1&&y===0)?1:0;
+   T('输出 = h1 或 h2：两条线拼出的折线边界',W/2,40,17,C.text,'center','700');
+   shade((x,y)=>h1(x,y)||h2(x,y), MAP_SQ, 6, 'rgba(126,231,135,.13)');
+   drawLine(S.hw1,S.hb1,MAP_SQ,C.cyan,2,[6,5]);
+   drawLine(S.hw2,S.hb2,MAP_SQ,C.gold,2,[6,5]);
+   ctx.strokeStyle='rgba(120,160,220,.3)';ctx.strokeRect(250,90,260,260);
+   let ok=0;
+   [[0,0],[1,0],[0,1],[1,1]].forEach((p)=>{
+     const x=p[0],y=p[1];
+     const px=MAP_SQ.ox+x*MAP_SQ.sx, py=MAP_SQ.oy-y*MAP_SQ.sy;
+     const out=(h1(x,y)||h2(x,y))?1:0, t=truth(x,y);
+     if(out===t)ok++;
+     ctx.beginPath();ctx.arc(px,py,16,0,7);
+     ctx.fillStyle=t?C.cyan:'#0d1628';ctx.fill();
+     ctx.strokeStyle=out===t?C.green:C.red;ctx.lineWidth=2.5;ctx.stroke();
+     T('('+x+','+y+')',px,py-24,12,C.muted,'center');
+   });
+   T('h1 = 青线下方　h2 = 金线上方　输出 = 两者之一',W/2,368,14,C.muted,'center');
+   T('分对 '+ok+' / 4',W/2,392,17,ok===4?C.green:C.muted,'center','700');
+   if(ok===4)fb('分开了！单个神经元做不到的事，叠一层就做到了。','good');
+ }
+},
+/* 6 网络结构 */
+{
+ t:'一层层传：输入 → 隐藏 → 输出',
+ brief:'点左边的像素，看信息怎样<em>一层层往后传</em>。中间层在"找特征"。',
+ ctrls:()=>`<div class="row"><button data-act="clearcell">清空</button></div>`,
+ reset:()=>{S.px=[0,0,0,0];},
+ click:(x,y)=>{
+   const cs=[[110,140],[184,140],[110,214],[184,214]];
+   for(let i=0;i<4;i++){
+     if(x>=cs[i][0]&&x<=cs[i][0]+64&&y>=cs[i][1]&&y<=cs[i][1]+64){
+       S.px[i]=S.px[i]?0:1;return;
+     }
+   }
+ },
+ draw:()=>{
+   bg();
+   T('点像素 → 隐藏层找特征 → 输出做决定',W/2,40,17,C.text,'center','700');
+   const cs=[[110,140],[184,140],[110,214],[184,214]];
+   const h=[ S.px[0]&S.px[1], S.px[2]&S.px[3], S.px[0]&S.px[2], S.px[1]&S.px[3] ];
+   const outH=(h[0]|h[1])?1:0, outV=(h[2]|h[3])?1:0;
+   const H=[{y:100,n:'上横'},{y:170,n:'下横'},{y:240,n:'左竖'},{y:310,n:'右竖'}];
+   const OUTS=[{y:180,n:'横'},{y:290,n:'竖'}];
+   cs.forEach((c,i)=>{
+     rr(c[0],c[1],64,64,10, S.px[i]?'rgba(91,157,255,.22)':'#0d1628', S.px[i]?C.blue:C.line,2);
+     T(S.px[i], c[0]+32,c[1]+40,22, S.px[i]?C.text:C.muted,'center','700');
+   });
+   const lnk=[[0,0],[1,0],[0,2],[1,3],[2,1],[3,1],[2,2],[3,3]];
+   lnk.forEach((k)=>{
+     const cx0=cs[k[0]][0]+32, cy0=cs[k[0]][1]+32;
+     ctx.strokeStyle='rgba(91,157,255,.18)';ctx.lineWidth=1.2;
+     ctx.beginPath();ctx.moveTo(cx0,cy0);ctx.lineTo(390,H[k[1]].y);ctx.stroke();
+   });
+   H.forEach((hh,hi)=>{
+     neuron(390,hh.y,26, hh.n, h[hi]?C.cyan:C.muted, h[hi]?'rgba(55,226,213,.16)':'#0d1628');
+   });
+   const hl=[[0,0],[1,0],[2,1],[3,1]];
+   hl.forEach((k)=>{
+     ctx.strokeStyle='rgba(126,231,135,.16)';ctx.lineWidth=1.2;
+     ctx.beginPath();ctx.moveTo(390,H[k[0]].y);ctx.lineTo(610,OUTS[k[1]].y);ctx.stroke();
+   });
+   const outs=[outH,outV];
+   OUTS.forEach((oo,oi)=>{
+     neuron(610,oo.y,30, oo.n, outs[oi]?C.green:C.muted, outs[oi]?'rgba(126,231,135,.2)':'#0d1628');
+   });
+   T('输入层',148,130,13,C.muted,'center');
+   T('隐藏层（找特征）',390,58,13,C.muted,'center');
+   T('输出层',610,138,13,C.muted,'center');
+   T('上横 = a 且 b　下横 = c 且 d　左竖 = a 且 c　右竖 = b 且 d',W/2,H-24,13,C.muted,'center');
+ }
+},
+/* 7 怎么学 */
+{
+ t:'它怎么学：猜 → 比 → 改',
+ brief:'机器不会一步猜对。它<em>猜一次 → 看误差 → 调权重</em>。点「走一步」，看这条线怎么一点点摆正。',
+ ctrls:()=>`<div class="row">
+  <button class="primary" data-act="step1">走一步</button>
+  <button data-act="reset1">重置</button></div>`,
+ reset:()=>{S.pts=makeLinear(16,.35,.15,.2);S.w1=.4;S.w2=-.2;S.thr=.3;S.steps=0;
+   S.wrong=S.pts.reduce((a,p)=>{const pr=(S.w1*p.x+S.w2*p.y>=S.thr)?1:-1;return a+(pr===p.y?0:1);},0);},
+ draw:()=>{
+   bg();
+   T('猜 → 比 → 改：每点一下，机器按误差调一次权重',W/2,40,17,C.text,'center','700');
+   drawLine(S.w1,S.w2,S.thr,MAP_FULL,C.cyan,3);
+   S.pts.forEach(p=>{
+     const px=MAP_FULL.ox+p.x*MAP_FULL.sx, py=MAP_FULL.oy-p.y*MAP_FULL.sy;
+     dot(px,py,p.y>0?C.red:C.blue,8);
+   });
+   plate(20,20,170,72);
+   T('还分错',32,46,13,C.muted);
+   T(S.wrong+' 个',32,80,24, S.wrong===0?C.green:C.gold,'left','700');
+   plate(W-170,20,150,40);
+   T('第 '+S.steps+' 步',W-20,46,16,C.muted,'right');
+   T('每步：猜(线) → 比(谁错了) → 改(挪线)',W/2,H-26,15,C.muted,'center');
+   if(S.wrong===0)fb('它自己找到那条线了！这就是"学习"：不停地猜、比、改。','good');
+ }
+},
+/* 8 看它学会 */
+{
+ t:'看它学会：误差一路往下掉',
+ brief:'按住「训练」，看机器把<em>几百次「猜—比—改」</em>连起来：误差曲线一路往下，那条线自己摆正。',
+ ctrls:()=>`<div class="row">
+  <button class="primary" data-act="train">开始训练</button>
+  <button data-act="reset2">重置</button></div>`,
+ reset:()=>{S.pts=makeLinear(40,.35,.15,.18);S.w1=.3;S.w2=.1;S.thr=.4;S.steps=0;S.train=false;
+   S.wrong=S.pts.reduce((a,p)=>{const pr=(S.w1*p.x+S.w2*p.y>=S.thr)?1:-1;return a+(pr===p.y?0:1);},0);
+   S.maxWrong=S.wrong;S.hist=[S.wrong];},
+ tick:()=>{
+   if(!S.train||S.wrong===0)return;
+   for(let s=0;s<3;s++){
+     S.pts.forEach(p=>{
+       const lit=S.w1*p.x+S.w2*p.y>=S.thr, pred=lit?1:-1;
+       if(pred!==p.y){S.w1+=0.3*p.y*p.x;S.w2+=0.3*p.y*p.y;S.thr-=0.3*p.y;}
+     });
+     S.steps++;
+   }
+   S.wrong=S.pts.reduce((a,p)=>{const pr=(S.w1*p.x+S.w2*p.y>=S.thr)?1:-1;return a+(pr===p.y?0:1);},0);
+   S.hist.push(S.wrong); if(S.hist.length>400)S.hist.shift();
+ },
+ draw:()=>{
+   bg();
+   T('几百次「猜—比—改」连起来：误差一路往下掉',W/2,40,17,C.text,'center','700');
+   drawLine(S.w1,S.w2,S.thr,MAP_FULL,C.cyan,3);
+   S.pts.forEach(p=>{
+     const px=MAP_FULL.ox+p.x*MAP_FULL.sx, py=MAP_FULL.oy-p.y*MAP_FULL.sy;
+     dot(px,py,p.y>0?C.red:C.blue,7);
+   });
+   plate(20,20,170,72);
+   T('还分错',32,46,13,C.muted);
+   T(S.wrong+' 个',32,80,24, S.wrong===0?C.green:C.gold,'left','700');
+   plate(W-250,20,230,118);
+   T('错误数',W-240,44,12,C.muted);
+   if(S.hist.length>1){
+     const x0=W-238,y0=120,x1=W-30,y1=44;
+     const mx=Math.max(1,S.maxWrong);
+     ctx.strokeStyle=C.cyan;ctx.lineWidth=2;
+     ctx.beginPath();
+     S.hist.forEach((v,i)=>{
+       const px=x0+(x1-x0)*Math.min(1,i/(S.hist.length-1));
+       const py=y0-(y0-y1)*Math.min(1,v/mx);
+       i?ctx.lineTo(px,py):ctx.moveTo(px,py);
+     });
+     ctx.stroke();
+   }
+   T('第 '+S.steps+' 步',W-240,134,13,C.muted);
+   if(S.train&&S.wrong===0)fb('训练完成：误差归零，线自己摆正了。','good');
+ }
+},
+/* 9 认数字 */
+{
+ t:'它认出了手写数字',
+ brief:'右边是一个<em>已经训练好</em>的小网络：35 个像素进，10 个输出（0–9）。点格子画一个数字，看它猜什么。',
+ ctrls:()=>`<div class="row"><button data-act="clearpx">清空</button></div>`,
+ reset:()=>{S.px=Array(35).fill(0);},
+ click:(x,y)=>{
+   const gx=40,gy=90,cs=34;
+   const c=Math.floor((x-gx)/cs), r=Math.floor((y-gy)/cs);
+   if(c>=0&&c<5&&r>=0&&r<7){const i=r*5+c;S.px[i]=S.px[i]?0:1;}
+ },
+ draw:()=>{
+   bg();
+   T('35 个像素进 → 10 个输出（0–9），看它猜谁',W/2,40,17,C.text,'center','700');
+   const gx=40,gy=90,cs=34;
+   for(let r=0;r<7;r++)for(let c=0;c<5;c++){
+     const i=r*5+c, x=gx+c*cs, y=gy+r*cs;
+     rr(x,y,cs,cs,4, S.px[i]?C.cyan:'#0d1628', C.line,1);
+   }
+   const any=S.px.some(v=>v);
+   if(any){
+     const probs=softmax(digitScores(S.px),3), top=argmax(probs);
+     for(let k=0;k<10;k++){
+       const by=70+k*34;
+       T(k+'',290,by+16,14,k===top?C.cyan:C.muted,'left','700');
+       const bx=310,bw=400;
+       rr(bx,by,8,20,3,'rgba(255,255,255,.05)');
+       const w=bw*probs[k];
+       rr(bx,by,Math.max(2,w),20,3, k===top?C.cyan:'rgba(91,157,255,.5)');
+       T(Math.round(probs[k]*100)+'%', bx+w+10, by+16,12, k===top?C.cyan:C.muted);
+     }
+     T('它猜：'+top, gx+42, gy+7*34+32, 22, C.green, 'center','700');
+   }else{
+     T('点格子画一个数字',gx+42,gy+7*34+30,18,C.muted,'center');
+     T('每个格子：亮 = 1，暗 = 0',gx+42,gy+7*34+58,13,C.muted,'center');
+   }
+   T('画布 5×7',gx+42,70,13,C.muted,'center');
+   T('输出概率 0–9',510,58,13,C.muted,'center');
+ }
+},
+/* 10 弱点 */
+{
+ t:'改一个像素，它就动摇了',
+ brief:'机器认的不是「数字」，而是<em>像素的组合</em>：一个被稳稳认成 5 的图案，只改 1 个像素，态度就崩了。',
+ ctrls:()=>`<div class="row">
+  <button class="primary" data-act="flip">翻一个像素</button>
+  <button data-act="restore">还原</button></div>`,
+ reset:()=>{
+   S.orig=digitArr(5);S.px=S.orig.slice();
+   const base=softmax(digitScores(S.px),3);
+   S.beforeTop=argmax(base);S.beforeP=base[S.beforeTop];
+   let best=-1,bestDrop=0;
+   for(let i=0;i<35;i++){
+     const y=S.px.slice();y[i]=y[i]?0:1;
+     const p=softmax(digitScores(y),3);
+     const drop=base[S.beforeTop]-p[S.beforeTop];
+     if(drop>bestDrop){bestDrop=drop;best=i;}
+   }
+   S.flipIdx=best;S.flipped=false;
+ },
+ draw:()=>{
+   bg();
+   T('机器认的是「像素组合」，不是「数字」',W/2,40,17,C.text,'center','700');
+   const gx=40,gy=90,cs=34;
+   for(let r=0;r<7;r++)for(let c=0;c<5;c++){
+     const i=r*5+c, x=gx+c*cs, y=gy+r*cs;
+     const isFlip=(i===S.flipIdx&&S.flipped);
+     rr(x,y,cs,cs,4, S.px[i]?C.cyan:'#0d1628', isFlip?C.red:C.line, isFlip?3:1);
+     if(isFlip)T('改',x+cs/2,y+cs/2+5,13,C.red,'center','700');
+   }
+   const probs=softmax(digitScores(S.px),3), top=argmax(probs);
+   for(let k=0;k<10;k++){
+     const by=70+k*34;
+     T(k+'',290,by+16,14,k===top?C.cyan:C.muted,'left','700');
+     const bx=310,bw=400;
+     rr(bx,by,8,20,3,'rgba(255,255,255,.05)');
+     const w=bw*probs[k];
+     rr(bx,by,Math.max(2,w),20,3, k===top?C.cyan:'rgba(91,157,255,.5)');
+   }
+   if(S.flipped){
+     T('原来：'+S.beforeTop+'（'+Math.round(S.beforeP*100)+'%）',gx+42,360,16,C.muted,'center');
+     T('现在：'+top+'（'+Math.round(probs[top]*100)+'%）',gx+42,388,18,C.red,'center','700');
+     fb('只改了 1 个像素，它的判断就动摇了。','bad');
+   }else{
+     T('这是一个「5」，它很有把握',gx+42,360,15,C.muted,'center');
+     T('点「翻一个像素」试试',gx+42,386,15,C.muted,'center');
+   }
+ }
+},
+/* 11 收尾 */
+{
+ t:'现在，你能回答第一页的问题了吗？',
+ brief:'回到第一页：<em>接收像素 → 加权求和 → 比较 → 调整权重</em>，重复几万次，这个圈叫「学习」。',
+ draw:()=>{
+   bg();
+   ctx.save();ctx.translate(W/2,H/2);ctx.scale(1.12,1.12);ctx.translate(-W/2,-H/2);
+   const nodes=[
+     [380,130,'网络 · 猜','加权求和，出答案',C.blue],
+     [610,280,'误差 · 比','跟正确答案差多少',C.red],
+     [380,390,'调权重 · 改','错就往对的方向挪',C.cyan],
+     [150,280,'输入 · 像素','35 个 0 和 1',C.gold]];
+   nodes.forEach(n=>{rr(n[0]-120,n[1]-40,240,80,12,'#142239',n[4],2);
+     T(n[2],n[0],n[1]-10,17,n[4],'center','700');T(n[3],n[0],n[1]+18,13,C.muted,'center');});
+   arrow(270,275,260,155,C.gold,2);
+   arrow(420,105,490,250,C.blue,2);
+   arrow(560,320,450,380,C.red,2);
+   arrow(300,385,280,300,C.cyan,2);
+   T('输入',310,120,12,C.gold,'center');
+   T('猜',460,195,12,C.blue,'center');
+   T('比',540,330,12,C.red,'center');
+   T('更新权重',235,330,12,C.cyan,'center');
+   ctx.restore();
+ }
+}
+];
+/* ========================= 页面调度 ========================= */
+const TOTAL=steps.length+2;
+const navs=['封面 · 动手造一个神经网络',...steps.map(s=>s.t),'结束 · 会学习的机器'];
+const stage=$('stage'),overlay=$('overlay'),toc=$('toc'),blackout=$('blackout');
+function fit(){stage.style.setProperty('--scale',Math.min(innerWidth/1280,innerHeight/720));}
+addEventListener('resize',fit);fit();
+navs.forEach((n,i)=>{
+  const d=document.createElement('div');d.className='toc-item';
+  d.innerHTML='<div class="n">'+String(i+1).padStart(2,'0')+'</div><div class="t">'+n+'</div>';
+  d.addEventListener('click',e=>{e.stopPropagation();go(i,{all:true});closeOverlay();});
+  toc.appendChild(d);
+});
+function lessonReveals(){
+  const a=[$('lesson').querySelector('.head'),$('brief'),$('lesson').querySelector('.screen')];
+  if($('controls').innerHTML.trim())a.push($('controls'));
+  return a;
+}
+function setReveal(n){
+  stepIdx=Math.max(0,Math.min(pageReveals.length,n));
+  pageReveals.forEach((el,i)=>el.classList.toggle('on',i<stepIdx));
+  let within=0;
+  if(pageReveals.length>1)within=(stepIdx-1)/(pageReveals.length-1);
+  $('bar').style.width=Math.max(0,Math.min(1,(cur+within)/(TOTAL-1)))*100+'%';
+}
+function go(i,opts){
+  const all=!!(opts&&opts.all);
+  cur=Math.max(0,Math.min(TOTAL-1,i));
+  const cover=document.querySelector('.cover'),lesson=$('lesson'),end=document.querySelector('.end');
+  const onCover=cur===0,onEnd=cur===TOTAL-1,onLesson=!onCover&&!onEnd;
+  cover.classList.toggle('active',onCover);
+  lesson.classList.remove('active');
+  end.classList.remove('active');
+  if(onLesson){
+    const s=steps[cur-1];
+    $('title').textContent=s.t;
+    $('brief').innerHTML=s.brief;
+    $('controls').innerHTML=s.ctrls?s.ctrls():'';
+    S={};fb('');if(s.reset)s.reset();
+    cv.style.cursor=s.click?'pointer':'default';
+    pageReveals=lessonReveals();
+    lesson.classList.add('no-transition');
+    pageReveals.forEach(el=>el.classList.remove('on'));
+    void lesson.offsetWidth;
+    lesson.classList.remove('no-transition');
+    lesson.classList.add('active');
+    setReveal(all?pageReveals.length:1);
+  }else if(onEnd){
+    pageReveals=[end.querySelector('.big'),end.querySelector('.cn')];
+    end.classList.add('no-transition');
+    pageReveals.forEach(el=>el.classList.remove('on'));
+    void end.offsetWidth;
+    end.classList.remove('no-transition');
+    end.classList.add('active');
+    setReveal(all?pageReveals.length:1);
+  }else{
+    pageReveals=[];setReveal(0);
+  }
+  $('pager').innerHTML='<b>'+String(cur+1).padStart(2,'0')+'</b> / '+TOTAL;
+  $('btnPrev').disabled=cur===0;
+  $('btnNext').disabled=cur===TOTAL-1;
+  Array.from(toc.children).forEach((c,j)=>c.classList.toggle('cur',j===cur));
+}
+const blocked=()=>blackout.classList.contains('show')||overlay.classList.contains('show');
+const next=()=>{
+  if(blocked())return;
+  if(stepIdx<pageReveals.length)setReveal(stepIdx+1);
+  else if(cur<TOTAL-1)go(cur+1);
+};
+const prev=()=>{if(!blocked()&&cur>0)go(cur-1,{all:true});};
+function closeOverlay(){overlay.classList.remove('show');}
+function toggleOverlay(){overlay.classList.toggle('show');}
+function toggleBlack(){blackout.classList.toggle('show');}
+function toggleFull(){
+  if(!document.fullscreenElement)document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();
+  else document.exitFullscreen&&document.exitFullscreen();
+}
+$('btnMenu').addEventListener('click',e=>{e.stopPropagation();toggleOverlay();});
+$('btnFull').addEventListener('click',e=>{e.stopPropagation();toggleFull();});
+$('btnPrev').addEventListener('click',e=>{e.stopPropagation();prev();});
+$('btnNext').addEventListener('click',e=>{e.stopPropagation();next();});
+overlay.addEventListener('click',e=>{if(e.target===overlay)closeOverlay();});
+blackout.addEventListener('click',toggleBlack);
+stage.addEventListener('click',e=>{
+  if(e.target.closest('button,input,label,a,.controls,.ctrls,.pnav,.overlay,.toc-item,.blackout'))return;
+  if(overlay.classList.contains('show')){closeOverlay();return;}
+  if(e.target.closest('.screen')){const s=steps[cur-1];if(s&&s.click)return;}
+  next();
+});
+let wAcc=0,wTimer=0;
+const NOTCH=40;
+function flushWheel(){
+  const a=wAcc;wAcc=0;
+  if(Math.abs(a)>=24)(a>0?next():prev());
+}
+stage.addEventListener('wheel',e=>{
+  if(e.target.closest('.controls,.overlay'))return;
+  if(e.target.closest('.screen')){const s=steps[cur-1];if(s&&s.click)return;}
+  const d=e.deltaY*(e.deltaMode===1?16:(e.deltaMode===2?400:1));
+  if(!d)return;
+  if(Math.abs(d)>=NOTCH){wAcc=0;clearTimeout(wTimer);d>0?next():prev();return;}
+  wAcc+=d;clearTimeout(wTimer);wTimer=setTimeout(flushWheel,90);
+},{passive:true});
+let tx=0,ty=0;
+stage.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});
+stage.addEventListener('touchend',e=>{
+  if(e.target.closest('button,input,label,.controls,.overlay'))return;
+  if(e.target.closest('.screen')){const s=steps[cur-1];if(s&&s.click)return;}
+  const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<45)return;
+  (Math.abs(dx)>Math.abs(dy)?dx<0:dy<0)?next():prev();
+},{passive:true});
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'&&e.key!=='Escape')return;
+  if((e.key===' '||e.key==='Enter')&&e.target.tagName==='BUTTON')return;
+  switch(e.key){
+    case 'ArrowRight': case 'ArrowDown': case 'PageDown': case ' ': case 'Enter':
+      e.preventDefault();next();break;
+    case 'ArrowLeft': case 'ArrowUp': case 'PageUp':
+      e.preventDefault();prev();break;
+    case 'Home': e.preventDefault();go(0);break;
+    case 'End': e.preventDefault();go(TOTAL-1,{all:true});break;
+    case 'f': case 'F': toggleFull();break;
+    case 'o': case 'O': toggleOverlay();break;
+    case 'b': case 'B': toggleBlack();break;
+    case 'Escape': closeOverlay();blackout.classList.remove('show');break;
+  }
+});
+/* ========================= 互动分发 ========================= */
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');if(!el)return;
+  const a=el.dataset.act,v=el.dataset;
+  switch(a){
+   case 'toggle':{
+     S.x[+v.i]=S.x[+v.i]?0:1;
+     const b=document.querySelector('[data-act="toggle"][data-i="'+v.i+'"]');
+     if(b)b.textContent='x'+(+v.i+1)+' = '+S.x[+v.i];
+     break;}
+   case 'regen': S.pts=makeLinear(24,.35,.15,.18);fb('换了一批点，再试试这条线。');break;
+   case 'prob':{
+     S.prob=v.p;
+     document.querySelectorAll('[data-act="prob"]').forEach(b=>b.classList.toggle('sel',b.dataset.p===v.p));
+     fb(v.p==='and'?'现在分开「与 AND」。':'现在分开「或 OR」。');
+     break;}
+   case 'step1':{
+     S.pts.forEach(p=>{
+       const lit=S.w1*p.x+S.w2*p.y>=S.thr, pred=lit?1:-1;
+       if(pred!==p.y){S.w1+=0.4*p.y*p.x;S.w2+=0.4*p.y*p.y;S.thr-=0.4*p.y;}
+     });
+     S.steps++;
+     S.wrong=S.pts.reduce((a,p)=>{const pr=(S.w1*p.x+S.w2*p.y>=S.thr)?1:-1;return a+(pr===p.y?0:1);},0);
+     break;}
+   case 'reset1': S.w1=.4;S.w2=-.2;S.thr=.3;S.steps=0;
+     S.wrong=S.pts.reduce((a,p)=>{const pr=(S.w1*p.x+S.w2*p.y>=S.thr)?1:-1;return a+(pr===p.y?0:1);},0);
+     fb('回到初始位置，重新来。');break;
+   case 'train':{
+     S.train=!S.train;
+     el.textContent=S.train?'暂停':'继续训练';
+     el.classList.toggle('primary',!S.train);
+     fb(S.train?'观察误差曲线怎么往下掉。':'已暂停，点「继续训练」接着跑。');
+     break;}
+   case 'reset2':{
+     S.pts=makeLinear(40,.35,.15,.18);S.w1=.3;S.w2=.1;S.thr=.4;S.steps=0;S.train=false;
+     S.wrong=S.pts.reduce((a,p)=>{const pr=(S.w1*p.x+S.w2*p.y>=S.thr)?1:-1;return a+(pr===p.y?0:1);},0);
+     S.maxWrong=S.wrong;S.hist=[S.wrong];
+     fb('重置：再来一次训练。');break;}
+   case 'clearcell': S.px=[0,0,0,0];fb('清空，重新点像素。');break;
+   case 'clearpx': S.px=Array(35).fill(0);fb('清空，重新画一个数字。');break;
+   case 'flip': S.px[S.flipIdx]=S.px[S.flipIdx]?0:1;S.flipped=true;break;
+   case 'restore': S.px=S.orig.slice();S.flipped=false;fb('还原成原来的「5」。');break;
+  }
+});
+/* 滑块 */
+document.addEventListener('input',e=>{
+  const id=e.target.id,v=+e.target.value;
+  if(id==='w1')S.w1=v; else if(id==='w2')S.w2=v; else if(id==='thr')S.thr=v;
+  else if(id==='hw1')S.hw1=v; else if(id==='hb1')S.hb1=v;
+  else if(id==='hw2')S.hw2=v; else if(id==='hb2')S.hb2=v;
+  const lb=$('v_'+id); if(lb)lb.textContent=v.toFixed(1);
+});
+/* 演示台点击 */
+cv.addEventListener('click',e=>{
+  const s=steps[cur-1];if(!s||!s.click)return;
+  const r=cv.getBoundingClientRect();
+  s.click((e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H);
+});
+/* ========================= 动画主循环 ========================= */
+let last=performance.now(),tt=0;
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;tt+=dt;
+  if(cur===0){
+    drawCover(tt);
+  }else if(cur>0&&cur<TOTAL-1){
+    const s=steps[cur-1];
+    const on=$('lesson').querySelector('.screen').classList.contains('on');
+    if(on&&s.tick)s.tick(dt,tt);
+    if(s.draw)s.draw(dt,tt);
+  }
+  requestAnimationFrame(loop);
+}
+go(0);requestAnimationFrame(loop);
+const h=(location.hash||'').match(/#(\d+)/);
+if(h){const n=parseInt(h[1],10)-1;if(n>=0&&n<TOTAL)go(n,{all:true});}
+</script>
+</body>
+</html>
