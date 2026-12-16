@@ -1,3 +1,5 @@
+> 📦 本仓库已统一收纳至总仓 [ai-courseware](https://github.com/Andrew-Pei/ai-courseware)，新地址：<https://andrew-pei.github.io/ai-courseware/neural-network-lesson/>。此仓库仅作历史存档，后续更新请到总仓的 `neural-network-lesson/` 目录。
+
 # 动手造一个神经网络 · 初一科技课
 
 面向初一的「做中学」互动课件：从一个神经元出发，亲手搭起能认手写数字的神经网络。
